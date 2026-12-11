@@ -1,32 +1,20 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { apiFetch, setAuthToken } from './lib/api';
-import type { AdProfile, AuthUser, PostEmbed, TenantSummary, VideoItem } from './types';
+import React, { useEffect, useState } from 'react';
+import { DEFAULT_THEME_SETTINGS, generateStandaloneBloggerXml } from './lib/bloggerThemeGenerator';
+import { SAMPLE_BLOGGER_POSTS } from './data/sampleBloggerPosts';
+import type { BloggerPostItem, BloggerThemeSettings } from './types';
 import { StorefrontView } from './components/StorefrontView';
-import { AdminDashboardView } from './components/AdminDashboardView';
-import { SuperAdminView } from './components/SuperAdminView';
-import { SetupWizardView } from './components/SetupWizardView';
-import { LockedPlayerModal } from './components/LockedPlayerModal';
-import { WalletDrawer } from './components/WalletDrawer';
-import { AuthModal } from './components/AuthModal';
+import { ThemeCustomizerView } from './components/ThemeCustomizerView';
+import { PostSnippetBuilderView } from './components/PostSnippetBuilderView';
+import { VideoPlayerModal } from './components/VideoPlayerModal';
 
-type AppView = 'storefront' | 'admin' | 'super' | 'wizard';
+type AppTab = 'preview' | 'xml' | 'builder';
 
 export default function App() {
-  const [view, setView] = useState<AppView>('storefront');
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-  const [user, setUser] = useState<AuthUser | null>(null);
-
-  const [tenantsList, setTenantsList] = useState<Array<{ id: string; slug: string; name: string }>>([]);
-  const [activeTenantSlug, setActiveTenantSlug] = useState('atelier-cinema');
-  const [activeTenant, setActiveTenant] = useState<TenantSummary | null>(null);
-  const [videos, setVideos] = useState<VideoItem[]>([]);
-  const [adProfiles, setAdProfiles] = useState<AdProfile[]>([]);
-  const [postEmbeds, setPostEmbeds] = useState<PostEmbed[]>([]);
-
-  const [activeVideoId, setActiveVideoId] = useState<string | null>(null);
-  const [walletOpen, setWalletOpen] = useState(false);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authInitialMode, setAuthInitialMode] = useState<'viewer' | 'admin' | 'bootstrap'>('viewer');
+  const [tab, setTab] = useState<AppTab>('preview');
+  const [settings, setSettings] = useState<BloggerThemeSettings>(DEFAULT_THEME_SETTINGS);
+  const [theme, setTheme] = useState<'dark' | 'light'>(DEFAULT_THEME_SETTINGS.defaultTheme);
+  const [posts, setPosts] = useState<BloggerPostItem[]>(SAMPLE_BLOGGER_POSTS);
+  const [activePost, setActivePost] = useState<BloggerPostItem | null>(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -37,95 +25,54 @@ export default function App() {
     }
   }, [theme]);
 
-  const loadTenants = useCallback(async () => {
-    try {
-      const res = await apiFetch<{ tenants: Array<{ id: string; slug: string; name: string }> }>('/api/v1/public/tenants');
-      setTenantsList(res.tenants);
-      if (res.tenants.length > 0 && !res.tenants.some((t) => t.slug === activeTenantSlug)) {
-        setActiveTenantSlug(res.tenants[0].slug);
-      }
-    } catch {
-      // Ignore initial load error
-    }
-  }, [activeTenantSlug]);
-
-  const loadStorefront = useCallback(async () => {
-    if (!activeTenantSlug) return;
-    try {
-      const data = await apiFetch<{
-        tenant: TenantSummary;
-        videos: VideoItem[];
-        adProfiles: AdProfile[];
-        postEmbeds: PostEmbed[];
-      }>(`/api/v1/public/storefront/${encodeURIComponent(activeTenantSlug)}`);
-      setActiveTenant(data.tenant);
-      setVideos(data.videos);
-      setAdProfiles(data.adProfiles);
-      setPostEmbeds(data.postEmbeds);
-    } catch {
-      // Ignore transient error
-    }
-  }, [activeTenantSlug, user?.id]);
-
-  useEffect(() => {
-    loadTenants();
-  }, [loadTenants]);
-
-  useEffect(() => {
-    loadStorefront();
-  }, [loadStorefront]);
-
-  async function handleSignOut() {
-    try {
-      await apiFetch('/api/v1/auth/logout', { method: 'POST' });
-    } catch {
-      // Clear local session regardless
-    }
-    setAuthToken(null);
-    setUser(null);
+  function handleDownloadXml() {
+    const xml = generateStandaloneBloggerXml(settings);
+    const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const slug = (settings.siteName || 'streamvault').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    a.download = `${slug}-blogger-theme.xml`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   }
-
-  function openAuth(mode: 'viewer' | 'admin' | 'bootstrap' = 'viewer') {
-    setAuthInitialMode(mode);
-    setAuthModalOpen(true);
-  }
-
-  const activeTenantId = activeTenant?.id || tenantsList[0]?.id || 'ten_atelier';
 
   return (
     <div className="min-h-screen bg-slate-50 pb-16 text-slate-900 dark:bg-[#0B0F17] dark:text-slate-100 md:pb-0">
-      {/* Top Bar Contract: Strict 3 zones separated by gap-8 */}
+      {/* Top Bar Contract: 3 zones separated by gap-8 */}
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-[#0B0F17]/95">
         <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-8 px-4 sm:px-6">
-          {/* Zone 1: Single-line Brand Wordmark */}
+          {/* Zone 1: Brand Wordmark */}
           <a
-            href="#storefront"
+            href="#preview"
             onClick={(e) => {
               e.preventDefault();
-              setView('storefront');
+              setTab('preview');
             }}
             className="whitespace-nowrap shrink-0 font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white"
           >
-            StreamVault
+            {settings.siteName || 'StreamVault'}
           </a>
 
-          {/* Zone 2: 4 Clean Single-Line Nav Links */}
+          {/* Zone 2: Clean Single-Line Links */}
           <nav className="hidden items-center gap-6 text-sm font-medium md:flex">
             {(
               [
-                { key: 'storefront', label: 'Storefront' },
-                { key: 'admin', label: 'Admin Console' },
-                { key: 'super', label: 'Super Admin' },
-                { key: 'wizard', label: 'Setup Wizard' },
+                { key: 'preview', label: 'Live Preview' },
+                { key: 'xml', label: 'Theme XML' },
+                { key: 'builder', label: 'Post Builder' },
               ] as const
             ).map((item) => (
               <button
                 key={item.key}
                 type="button"
-                onClick={() => setView(item.key)}
+                onClick={() => setTab(item.key)}
+                style={tab === item.key ? { borderColor: settings.accentColor } : undefined}
                 className={`whitespace-nowrap shrink-0 border-b-2 py-1 transition-colors ${
-                  view === item.key
-                    ? 'border-amber-500 text-slate-900 dark:text-white'
+                  tab === item.key
+                    ? 'text-slate-900 dark:text-white'
                     : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                 }`}
               >
@@ -136,153 +83,83 @@ export default function App() {
 
           {/* Zone 3: 1 Primary Action */}
           <div className="shrink-0">
-            {user ? (
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="whitespace-nowrap shrink-0 rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-900 transition-colors hover:border-amber-500 dark:border-slate-700 dark:text-white"
-              >
-                Sign Out ({user.name})
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => openAuth('viewer')}
-                className="whitespace-nowrap shrink-0 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-amber-400"
-              >
-                Sign In
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleDownloadXml}
+              style={{ backgroundColor: settings.accentColor }}
+              className="whitespace-nowrap shrink-0 rounded-lg px-4 py-2 text-xs font-semibold text-slate-950 transition-opacity hover:opacity-90"
+            >
+              Download XML
+            </button>
           </div>
         </div>
       </header>
 
-      {/* Main Viewport */}
       <main>
-        {view === 'storefront' && (
+        {tab === 'preview' && (
           <StorefrontView
-            tenantsList={tenantsList}
-            tenant={activeTenant}
-            videos={videos}
-            adProfiles={adProfiles}
-            postEmbeds={postEmbeds}
-            user={user}
+            settings={settings}
+            posts={posts}
             theme={theme}
             onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-            onSelectTenantSlug={(slug) => setActiveTenantSlug(slug)}
-            onOpenVideo={(vidId) => setActiveVideoId(vidId)}
-            onOpenWallet={() => setWalletOpen(true)}
+            onOpenPost={(p) => setActivePost(p)}
+            onOpenXmlTab={() => setTab('xml')}
           />
         )}
 
-        {view === 'admin' && (
-          <AdminDashboardView
-            user={user}
-            tenantsList={tenantsList}
-            activeTenantId={activeTenantId}
-            onSelectTenantId={(id) => {
-              const found = tenantsList.find((t) => t.id === id);
-              if (found) setActiveTenantSlug(found.slug);
+        {tab === 'xml' && (
+          <ThemeCustomizerView
+            settings={settings}
+            onChange={(next) => {
+              setSettings(next);
+              setTheme(next.defaultTheme);
             }}
-            onRequireAuth={() => openAuth('admin')}
-            onRefreshStorefront={loadStorefront}
-          />
-        )}
-
-        {view === 'super' && (
-          <SuperAdminView
-            user={user}
-            onRequireBootstrapOrLogin={() => openAuth('bootstrap')}
-            onOpenTenantInAdmin={(id) => {
-              const found = tenantsList.find((t) => t.id === id);
-              if (found) setActiveTenantSlug(found.slug);
-              setView('admin');
+            onImportFeedPosts={(imported) => {
+              setPosts(imported);
+              setTab('preview');
             }}
-            onRefreshTenants={loadTenants}
           />
         )}
 
-        {view === 'wizard' && (
-          <SetupWizardView
-            user={user}
-            activeTenantId={activeTenantId}
-            activeTenantSlug={activeTenantSlug}
-            onRequireAuth={() => openAuth('admin')}
-            onRefreshStorefront={loadStorefront}
+        {tab === 'builder' && (
+          <PostSnippetBuilderView
+            onAddPreviewPost={(post) => {
+              setPosts((prev) => [post, ...prev]);
+              setTab('preview');
+            }}
           />
         )}
       </main>
 
-      {/* Quiet Footer */}
       <footer className="mt-12 border-t border-slate-200 py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-        StreamVault Commercial Video &amp; Blogger Monetization Platform · {activeTenant?.name || 'Multi-Tenant SaaS'}
+        {settings.siteName} · Standalone Blogger XML Streaming Theme · Zero Backend Required
       </footer>
 
-      {/* Mobile Bottom Nav (<= 15% mobile viewport height) */}
+      {/* Mobile Bottom Nav */}
       <nav className="fixed bottom-0 left-0 right-0 z-40 flex h-14 items-center justify-around border-t border-slate-200 bg-white text-xs font-medium md:hidden dark:border-slate-800 dark:bg-[#0B0F17]">
         {(
           [
-            { key: 'storefront', label: 'Streams' },
-            { key: 'admin', label: 'Admin' },
-            { key: 'super', label: 'Owner' },
-            { key: 'wizard', label: 'Setup' },
+            { key: 'preview', label: 'Preview' },
+            { key: 'xml', label: 'Theme XML' },
+            { key: 'builder', label: 'Post Builder' },
           ] as const
         ).map((item) => (
           <button
             key={item.key}
             type="button"
-            onClick={() => setView(item.key)}
-            className={`px-3 py-2 ${view === item.key ? 'font-semibold text-amber-500' : 'text-slate-500 dark:text-slate-400'}`}
+            onClick={() => setTab(item.key)}
+            style={tab === item.key ? { color: settings.accentColor } : undefined}
+            className={`px-3 py-2 ${tab === item.key ? 'font-semibold' : 'text-slate-500 dark:text-slate-400'}`}
           >
             {item.label}
           </button>
         ))}
       </nav>
 
-      {/* Modals & Drawers */}
-      <LockedPlayerModal
-        videoId={activeVideoId}
-        tenantSlug={activeTenantSlug}
-        user={user}
-        onClose={() => setActiveVideoId(null)}
-        onRequireAuth={() => openAuth('viewer')}
-        onUserUpdated={(u) => setUser(u)}
-        onUnlockedVideo={() => loadStorefront()}
-      />
-
-      <WalletDrawer
-        open={walletOpen}
-        onClose={() => setWalletOpen(false)}
-        user={user}
-        coinConfig={
-          activeTenant?.coin_config || {
-            dailyLoginReward: 25,
-            adTaskReward: 15,
-            dailyEarnLimit: 180,
-            dailyAdTaskLimit: 6,
-            rewardExpiryDays: 45,
-            defaultUnlockCoins: 40,
-            defaultRequiredAds: 2,
-            cooldownSeconds: 10,
-          }
-        }
-        onUserUpdated={(u) => setUser(u)}
-        onRequireAuth={() => {
-          setWalletOpen(false);
-          openAuth('viewer');
-        }}
-      />
-
-      <AuthModal
-        open={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        activeTenantSlug={activeTenantSlug}
-        activeTenantName={activeTenant?.name || 'StreamVault'}
-        initialMode={authInitialMode}
-        onAuthenticated={(u) => {
-          setUser(u);
-          loadStorefront();
-        }}
+      <VideoPlayerModal
+        post={activePost}
+        settings={settings}
+        onClose={() => setActivePost(null)}
       />
     </div>
   );
