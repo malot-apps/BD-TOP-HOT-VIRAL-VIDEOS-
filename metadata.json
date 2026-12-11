@@ -1,0 +1,6 @@
+{
+  "name": "StreamVault",
+  "description": "Multi-tenant coin-based video streaming, locked player, multi-network ad monetization, and Blogger XML platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
