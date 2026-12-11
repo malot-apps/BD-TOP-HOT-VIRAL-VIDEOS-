@@ -15,6 +15,7 @@ export interface BloggerPostItem {
   labels: string[];
   excerpt: string;
   duration: string;
+  views?: string;
   sources: VideoSource[];
   sponsorGate: boolean;
 }
@@ -24,11 +25,17 @@ export interface BloggerThemeSettings {
   siteTagline: string;
   defaultTheme: 'dark' | 'light';
   accentColor: string;
+  goldAccentColor: string;
   heroLabel: string;
   trendingLabel: string;
+  popularLabel: string;
   postsPerPage: number;
   telegramChannelUrl: string;
   telegramGroupUrl: string;
+  ageGateEnabled: boolean;
+  ageGateTitle: string;
+  ageGateMessage: string;
+  ageGateExitUrl: string;
   sponsorGateEnabled: boolean;
   sponsorDirectUrl: string;
   sponsorButtonLabel: string;
